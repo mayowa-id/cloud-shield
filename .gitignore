@@ -1,0 +1,5 @@
+/.env
+/bin/
+/.local/
+/principals.json
+*.exe

@@ -1,0 +1,46 @@
+name: Cloud Shield CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: cloudshield
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: cloudshield
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cloudshield"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 15
+    env:
+      TEST_DATABASE_URL: postgres://cloudshield:ci-only@127.0.0.1:5432/cloudshield?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+      - run: test -z "$(gofmt -l cmd internal)"
+      - run: go mod verify
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+      - run: go run honnef.co/go/tools/cmd/staticcheck@v0.6.1 ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+      - run: npx --yes @redocly/cli@2.0.0 lint --extends=minimal docs/openapi.yaml
+      - run: docker build --build-arg BUILD_VERSION="$GITHUB_SHA" -t cloud-shield:ci .
+      - name: Scan source and container
+        run: |
+          docker run --rm -v "$PWD:/source:ro" aquasec/trivy:0.69.3 fs --scanners secret --exit-code 1 /source
+          docker save cloud-shield:ci -o "$RUNNER_TEMP/cloud-shield.tar"
+          docker run --rm -v "$RUNNER_TEMP/cloud-shield.tar:/image.tar:ro" aquasec/trivy:0.69.3 image --input /image.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1

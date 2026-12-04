@@ -1,0 +1,19 @@
+{
+  "tenant_id": "tenant_demo",
+  "service_id": "service_api",
+  "deployment_id": "dep_demo",
+  "source": "demo_assessor",
+  "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "metadata_version": "1",
+  "workload": {
+    "kind": "container",
+    "privileged": false,
+    "host_network": false,
+    "host_pid": false,
+    "host_ipc": false,
+    "capabilities_added": [],
+    "host_mounts": [],
+    "ports": [{"protocol": "tcp", "port": 8080}],
+    "declared_purpose": "web-api"
+  }
+}

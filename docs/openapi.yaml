@@ -1,0 +1,264 @@
+openapi: 3.1.0
+info:
+  title: Cloud Shield
+  version: 0.1.0
+servers:
+  - url: http://127.0.0.1:8080
+security:
+  - bearer: []
+paths:
+  /healthz:
+    get:
+      operationId: health
+      summary: Check process liveness
+      security: []
+      responses:
+        '200': {description: Process live}
+  /readyz:
+    get:
+      operationId: readiness
+      summary: Check database readiness
+      security: []
+      responses:
+        '200': {description: Database available}
+        '503': {$ref: '#/components/responses/Error'}
+  /version:
+    get:
+      operationId: version
+      summary: Get build and policy versions
+      security: []
+      responses:
+        '200': {description: Build and active policy version}
+  /v1/assessments:
+    post:
+      operationId: assess
+      summary: Assess deployment metadata
+      description: Requires assess scope. Exact retries return the original result.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {$ref: '#/components/schemas/Identifier'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AssessmentInput'}
+      responses:
+        '200': {description: Replayed assessment}
+        '201': {description: 'Saved assessment with decision, policy version, findings and expiration'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+    get:
+      operationId: listAssessments
+      summary: List assessments
+      parameters:
+        - {$ref: '#/components/parameters/Service'}
+        - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        '200': {description: Tenant-scoped page with items and optional next_cursor}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/assessments/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/ID'}
+    get:
+      operationId: getAssessment
+      summary: Get an assessment
+      responses:
+        '200': {description: Saved tenant-scoped assessment}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/runtime-events:
+    post:
+      operationId: ingestEvent
+      summary: Ingest a synthetic runtime event
+      description: Requires ingest scope and local fixture mode. Only synthetic events are accepted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RuntimeEvent'}
+      responses:
+        '200': {description: 'Replay with the original alert ID and duplicate true'}
+        '201': {description: 'Event accepted with event_id, alert_id and duplicate false'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/alerts:
+    get:
+      operationId: listAlerts
+      summary: List alerts
+      parameters:
+        - {$ref: '#/components/parameters/Service'}
+        - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        '200': {description: Tenant-scoped page with items and optional next_cursor}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/alerts/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/ID'}
+    get:
+      operationId: getAlert
+      summary: Get an alert
+      responses:
+        '200': {description: 'Alert with synthetic coverage and occurrence count'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/alerts/{id}/acknowledge:
+    parameters:
+      - {$ref: '#/components/parameters/ID'}
+    post:
+      operationId: acknowledgeAlert
+      summary: Acknowledge an alert
+      description: Requires operate scope and an open alert.
+      requestBody: {$ref: '#/components/requestBodies/Transition'}
+      responses:
+        '200': {description: Alert acknowledged}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/alerts/{id}/resolve:
+    parameters:
+      - {$ref: '#/components/parameters/ID'}
+    post:
+      operationId: resolveAlert
+      summary: Resolve an alert
+      description: Requires operate scope and an acknowledged alert.
+      requestBody: {$ref: '#/components/requestBodies/Transition'}
+      responses:
+        '200': {description: Alert resolved}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/alerts/{id}/simulate:
+    parameters:
+      - {$ref: '#/components/parameters/ID'}
+    post:
+      operationId: simulateAlertResponse
+      summary: Simulate an alert response
+      description: Requires operate scope and local fixture mode. Records a simulation in audit history.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action, reason]
+              properties:
+                action: {const: QUARANTINE}
+                reason: {type: string, minLength: 1, maxLength: 256}
+      responses:
+        '200': {description: Simulation recorded with status SIMULATED}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/audit:
+    get:
+      operationId: listAudit
+      summary: List recent audit entries
+      description: Requires operate scope.
+      responses:
+        '200': {description: Latest 50 tenant audit entries}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+  parameters:
+    ID:
+      name: id
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/Identifier'}
+    Service:
+      name: service_id
+      in: query
+      schema: {$ref: '#/components/schemas/Identifier'}
+    Cursor:
+      name: cursor
+      in: query
+      schema: {type: string, maxLength: 1024}
+  responses:
+    Error:
+      description: Request rejected or dependency unavailable
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message, request_id]
+            properties:
+              code: {type: string}
+              message: {type: string}
+              request_id: {type: string}
+  requestBodies:
+    Transition:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [version, reason]
+            properties:
+              version: {type: integer, minimum: 1}
+              reason: {type: string, minLength: 1, maxLength: 256}
+  schemas:
+    Identifier:
+      type: string
+      pattern: '^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$'
+    AssessmentInput:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, service_id, deployment_id, source, image_digest, metadata_version, workload]
+      properties:
+        tenant_id: {$ref: '#/components/schemas/Identifier'}
+        service_id: {$ref: '#/components/schemas/Identifier'}
+        deployment_id: {$ref: '#/components/schemas/Identifier'}
+        source: {$ref: '#/components/schemas/Identifier'}
+        image_digest: {type: string, pattern: '^sha256:[a-f0-9]{64}$'}
+        metadata_version: {const: '1'}
+        workload:
+          type: object
+          additionalProperties: false
+          required: [kind, privileged, host_network, host_pid, host_ipc, capabilities_added, host_mounts, ports]
+          properties:
+            kind: {const: container}
+            privileged: {type: boolean}
+            host_network: {type: boolean}
+            host_pid: {type: boolean}
+            host_ipc: {type: boolean}
+            capabilities_added:
+              type: array
+              items: {$ref: '#/components/schemas/Identifier'}
+            host_mounts:
+              type: array
+              items: {type: string, maxLength: 512}
+            ports:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [protocol, port]
+                properties:
+                  protocol: {enum: [tcp, udp]}
+                  port: {type: integer, minimum: 1, maximum: 65535}
+            declared_purpose: {enum: ['', web-api, worker, vpn, proxy, other]}
+            service_indicators:
+              type: array
+              items: {enum: [vpn-server, proxy-relay]}
+    RuntimeEvent:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, service_id, deployment_id, source_id, event_id, occurred_at, event_type, attributes]
+      properties:
+        tenant_id: {$ref: '#/components/schemas/Identifier'}
+        service_id: {$ref: '#/components/schemas/Identifier'}
+        deployment_id: {$ref: '#/components/schemas/Identifier'}
+        source_id: {$ref: '#/components/schemas/Identifier'}
+        event_id: {$ref: '#/components/schemas/Identifier'}
+        occurred_at: {type: string, format: date-time}
+        event_type: {const: unauthorized_network_access}
+        attributes:
+          type: object
+          additionalProperties: false
+          required: [target_class, result]
+          properties:
+            target_class: {const: protected-platform-service}
+            result: {const: denied}
