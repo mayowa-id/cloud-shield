@@ -30,10 +30,12 @@ const (
 	Probable  Confidence = "MEDIUM"
 	Confirmed Confidence = "HIGH"
 
-	Assess  Scope = "assess"
-	Read    Scope = "read"
-	Ingest  Scope = "ingest"
-	Operate Scope = "operate"
+	Assess      Scope = "assess"
+	Read        Scope = "read"
+	Ingest      Scope = "ingest"
+	Operate     Scope = "operate"
+	PolicyAdmin Scope = "policy_admin"
+	Monitor     Scope = "monitor"
 
 	TCP                      Protocol         = "tcp"
 	UDP                      Protocol         = "udp"
@@ -187,6 +189,31 @@ type SimulationResult struct {
 	AlertID string          `json:"alert_id"`
 	Action  ActionType      `json:"action"`
 	Status  ExecutionStatus `json:"status"`
+}
+
+type PolicyCandidate struct {
+	Version                string   `json:"version"`
+	ProhibitedCapabilities []string `json:"prohibited_capabilities"`
+}
+
+type PolicySimulationRequest struct {
+	Input     AssessmentInput `json:"input"`
+	Candidate PolicyCandidate `json:"candidate"`
+}
+
+type PolicyEvaluation struct {
+	Decision Decision  `json:"decision"`
+	Risk     Severity  `json:"risk_level"`
+	Version  string    `json:"policy_version"`
+	Checksum string    `json:"policy_checksum"`
+	Findings []Finding `json:"findings"`
+	Reason   string    `json:"reason"`
+}
+
+type PolicyComparison struct {
+	ConfigHash string           `json:"evaluated_config_hash"`
+	Active     PolicyEvaluation `json:"active"`
+	Candidate  PolicyEvaluation `json:"candidate"`
 }
 
 type Cursor struct {

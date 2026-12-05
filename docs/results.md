@@ -13,4 +13,10 @@ The local verification used Go 1.25.1 on Windows amd64 and a disposable PostgreS
 
 The end-to-end timings use nearest-rank percentiles and include the PowerShell client, the API and a PostgreSQL commit. The microbenchmark excludes normalization, HTTP and storage. Neither measurement represents multi-tenant production load.
 
-Hosted smoke testing, rollback verification and GitHub CI results remain open. Docker and a compatible C compiler were unavailable locally, so the container build, container scans and race detector need verification on the Linux CI runner.
+## Linux release checks
+
+The initial image built under WSL Docker and passed liveness, readiness, version and authenticated metrics checks as UID 65532. Go 1.25.14 on Linux passed the race-enabled suite with disposable PostgreSQL 17, including the policy comparison and metrics authorization tests. The policy comparison test also confirmed that a candidate does not replace the active bundle. The Trivy source scan reported no secret findings.
+
+The initial image scan reported 7 high-severity Alpine package findings and 18 high-severity Go binary findings. The release changes use Go 1.27.4, pgx 5.11.0, updated transitive libraries and a scratch runtime with the CA certificate bundle. The upgraded Go suite passed against PostgreSQL 18, along with vet, module checksum verification and a static Linux amd64 cross-build. WSL stopped returning output during the patched image build and vulnerability database download. Rerun the image smoke and vulnerability checks before release.
+
+Hosted smoke testing, rollback verification and GitHub CI results remain open.

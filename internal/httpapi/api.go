@@ -32,6 +32,7 @@ type API struct {
 	Build         string
 	Logger        *slog.Logger
 	quota         *requestQuota
+	metrics       *metrics
 }
 
 type requestWindow struct {
@@ -91,6 +92,7 @@ type pageCursor struct {
 
 func (a API) Handler() http.Handler {
 	a.quota = &requestQuota{windows: make(map[string]requestWindow, len(a.Principals))}
+	a.metrics = &metrics{}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		write(w, http.StatusOK, healthResponse{"ok"})
@@ -115,6 +117,8 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/alerts/{id}/resolve", a.require(shared.Operate, a.changeAlert(shared.Resolved)))
 	mux.HandleFunc("POST /v1/alerts/{id}/simulate", a.require(shared.Operate, a.simulate))
 	mux.HandleFunc("GET /v1/audit", a.require(shared.Operate, a.audit))
+	mux.HandleFunc("POST /v1/policies/simulate", a.require(shared.PolicyAdmin, a.simulatePolicy))
+	mux.HandleFunc("GET /metrics", a.require(shared.Monitor, a.serveMetrics))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestID := newID()
 		w.Header().Set("X-Request-ID", requestID)
@@ -125,6 +129,7 @@ func (a API) Handler() http.Handler {
 		response := &statusWriter{ResponseWriter: w, status: 200}
 		start := time.Now()
 		mux.ServeHTTP(response, r.WithContext(ctx))
+		a.metrics.observeRequest(response.status)
 		a.Logger.Info("request", "id", requestID, "method", r.Method, "status", response.status, "duration", time.Since(start))
 	})
 }
@@ -174,7 +179,7 @@ func (a API) require(scope shared.Scope, handler securedHandler) http.HandlerFun
 	}
 }
 
-func decode[T shared.AssessmentInput | shared.RuntimeEvent | shared.SimulationRequest | transition](w http.ResponseWriter, r *http.Request, dest *T) bool {
+func decode[T shared.AssessmentInput | shared.RuntimeEvent | shared.SimulationRequest | shared.PolicySimulationRequest | transition](w http.ResponseWriter, r *http.Request, dest *T) bool {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || media != "application/json" {
 		fail(w, 415, "unsupported_media_type", "Use application/json")
@@ -223,7 +228,9 @@ func (a API) assess(w http.ResponseWriter, r *http.Request, actor shared.Princip
 		fail(w, 400, "invalid_workload", err.Error())
 		return
 	}
+	start := time.Now()
 	result := a.Policy.Evaluate(input, hash)
+	a.metrics.observeEvaluation(time.Since(start))
 	result.ID = newID()
 	result.EvaluatedAt = time.Now().UTC().Truncate(time.Microsecond)
 	result.ExpiresAt = result.EvaluatedAt.Add(5 * time.Minute)
@@ -240,6 +247,11 @@ func (a API) assess(w http.ResponseWriter, r *http.Request, actor shared.Princip
 }
 
 func (a API) ingest(w http.ResponseWriter, r *http.Request, actor shared.Principal) {
+	defer func() {
+		if response, ok := w.(*statusWriter); ok && response.status >= 400 {
+			a.metrics.ingestErrors.Add(1)
+		}
+	}()
 	if !a.AllowFixtures {
 		fail(w, 404, "not_found", "Route unavailable")
 		return
@@ -273,6 +285,9 @@ func (a API) ingest(w http.ResponseWriter, r *http.Request, actor shared.Princip
 	status := http.StatusCreated
 	if receipt.Duplicate {
 		status = http.StatusOK
+		a.metrics.ingestDuplicates.Add(1)
+	} else {
+		a.metrics.ingestAccepted.Add(1)
 	}
 	write(w, status, receipt)
 }
@@ -430,7 +445,7 @@ func fail(w http.ResponseWriter, status int, code, detail string) {
 	write(w, status, responseError{code, detail, w.Header().Get("X-Request-ID")})
 }
 
-func write[T healthResponse | versionResponse | responseError | shared.Assessment | shared.Alert | shared.EventReceipt | shared.SimulationResult | []shared.AuditEntry | page[shared.Assessment] | page[shared.Alert]](w http.ResponseWriter, status int, body T) {
+func write[T healthResponse | versionResponse | responseError | shared.Assessment | shared.Alert | shared.EventReceipt | shared.SimulationResult | shared.PolicyComparison | []shared.AuditEntry | page[shared.Assessment] | page[shared.Alert]](w http.ResponseWriter, status int, body T) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)

@@ -135,7 +135,7 @@ func loadPrincipals(path string) ([]shared.Principal, error) {
 		}
 		for _, scope := range principal.Scopes {
 			switch scope {
-			case shared.Assess, shared.Read, shared.Ingest, shared.Operate:
+			case shared.Assess, shared.Read, shared.Ingest, shared.Operate, shared.PolicyAdmin, shared.Monitor:
 			default:
 				return nil, errors.New("invalid principal scope")
 			}

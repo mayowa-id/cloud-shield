@@ -36,17 +36,41 @@ func (s Store) Migrate(ctx context.Context) error {
 	})
 }
 
-func (s Store) RegisterPolicy(ctx context.Context, bundle policy.Bundle) error {
-	_, err := s.Pool.Exec(ctx, `INSERT INTO policy_bundles VALUES ($1,$2) ON CONFLICT DO NOTHING`, bundle.Version, bundle.Checksum)
-	if err != nil {
+func (s Store) ActivatePolicy(ctx context.Context, bundle policy.Bundle, build string) error {
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO policy_bundles (version,checksum) VALUES ($1,$2) ON CONFLICT DO NOTHING`, bundle.Version, bundle.Checksum)
+		if err != nil {
+			return err
+		}
+		var checksum string
+		if err := tx.QueryRow(ctx, `SELECT checksum FROM policy_bundles WHERE version=$1`, bundle.Version).Scan(&checksum); err != nil {
+			return err
+		}
+		if checksum != bundle.Checksum {
+			return ErrConflict
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO policy_activations (policy_version,build) VALUES ($1,$2)`, bundle.Version, build)
 		return err
+	})
+}
+
+func (s Store) PolicyActivations(ctx context.Context) ([]shared.PolicyActivation, error) {
+	rows, err := s.Pool.Query(ctx, `SELECT a.id,b.version,b.checksum,a.build,a.activated_at
+		FROM policy_activations a JOIN policy_bundles b ON b.version=a.policy_version
+		ORDER BY a.id DESC LIMIT 50`)
+	if err != nil {
+		return nil, err
 	}
-	var checksum string
-	err = s.Pool.QueryRow(ctx, `SELECT checksum FROM policy_bundles WHERE version=$1`, bundle.Version).Scan(&checksum)
-	if err == nil && checksum != bundle.Checksum {
-		return ErrConflict
+	defer rows.Close()
+	history := []shared.PolicyActivation{}
+	for rows.Next() {
+		var activation shared.PolicyActivation
+		if err := rows.Scan(&activation.ID, &activation.Version, &activation.Checksum, &activation.Build, &activation.ActivatedAt); err != nil {
+			return nil, err
+		}
+		history = append(history, activation)
 	}
-	return err
+	return history, rows.Err()
 }
 
 func lock(ctx context.Context, tx pgx.Tx, key string) error {
@@ -257,6 +281,22 @@ func (s Store) RecordSimulation(ctx context.Context, actor shared.Principal, id 
 			return ErrMissing
 		}
 		return audit(ctx, tx, actor, "alert.simulated."+string(request.Action), id, request.Reason)
+	})
+}
+
+func (s Store) RecordPolicySimulation(ctx context.Context, actor shared.Principal, resource shared.Resource, reason string) error {
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		var exists bool
+		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deployments
+			WHERE tenant_id=$1 AND service_id=$2 AND deployment_id=$3)`,
+			actor.Tenant, resource.Service, resource.Deployment).Scan(&exists)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			return ErrMissing
+		}
+		return audit(ctx, tx, actor, "policy.simulated", string(resource.Deployment), reason)
 	})
 }
 

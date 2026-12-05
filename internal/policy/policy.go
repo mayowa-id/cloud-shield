@@ -14,6 +14,8 @@ import (
 
 var (
 	identifier    = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
+	version       = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
+	capabilityID  = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,63}$`)
 	digest        = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
 	ErrIncomplete = errors.New("required effective metadata unavailable")
 )
@@ -37,11 +39,11 @@ func Load(data []byte) (Bundle, error) {
 	if err := json.Unmarshal(data, &bundle); err != nil {
 		return bundle, err
 	}
-	if bundle.Version == "" || len(bundle.ProhibitedCapabilities) == 0 {
+	if !version.MatchString(bundle.Version) || len(bundle.ProhibitedCapabilities) == 0 || len(bundle.ProhibitedCapabilities) > 64 {
 		return bundle, errors.New("invalid policy bundle")
 	}
 	for _, capability := range bundle.ProhibitedCapabilities {
-		if !ValidID(capability) || strings.ToUpper(capability) != capability {
+		if !capabilityID.MatchString(capability) {
 			return bundle, errors.New("invalid policy capability")
 		}
 	}

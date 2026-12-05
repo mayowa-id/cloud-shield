@@ -156,6 +156,47 @@ paths:
       responses:
         '200': {description: Latest 50 tenant audit entries}
         default: {$ref: '#/components/responses/Error'}
+  /v1/policies/simulate:
+    post:
+      operationId: simulatePolicy
+      summary: Compare an active and candidate policy
+      description: Requires policy_admin scope and a registered deployment in the caller's tenant. Records an audit entry.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [input, candidate]
+              properties:
+                input: {$ref: '#/components/schemas/AssessmentInput'}
+                candidate:
+                  type: object
+                  additionalProperties: false
+                  required: [version, prohibited_capabilities]
+                  properties:
+                    version: {type: string, pattern: '^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$'}
+                    prohibited_capabilities:
+                      type: array
+                      minItems: 1
+                      maxItems: 64
+                      items: {type: string, pattern: '^[A-Z][A-Z0-9_]{0,63}$'}
+      responses:
+        '200': {description: Comparison of active and candidate decisions with findings and checksums}
+        default: {$ref: '#/components/responses/Error'}
+  /metrics:
+    get:
+      operationId: scrapeMetrics
+      summary: Read per-process service metrics
+      description: Requires monitor scope. Metrics aggregate outcomes across tenants.
+      responses:
+        '200':
+          description: Prometheus text exposition
+          content:
+            text/plain:
+              schema: {type: string}
+        default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     bearer:

@@ -2,7 +2,7 @@ name: Cloud Shield CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, dev]
 
 permissions:
   contents: read
@@ -30,17 +30,35 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.25.x'
+          go-version-file: go.mod
       - run: test -z "$(gofmt -l cmd internal)"
       - run: go mod verify
       - run: go vet ./...
       - run: go test -race -count=1 ./...
-      - run: go run honnef.co/go/tools/cmd/staticcheck@v0.6.1 ./...
-      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+      - run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
       - run: npx --yes @redocly/cli@2.0.0 lint --extends=minimal docs/openapi.yaml
       - run: docker build --build-arg BUILD_VERSION="$GITHUB_SHA" -t cloud-shield:ci .
+      - name: Smoke test release image
+        run: |
+          set -eu
+          credentials=$(mktemp)
+          container=cloud-shield-ci-smoke
+          trap 'docker rm -f "$container" >/dev/null 2>&1 || true; rm -f "$credentials"' EXIT
+          token=$(openssl rand -hex 32)
+          printf '[{"id":"smoke","tenant_id":"tenant_demo","token":"%s","scopes":["monitor"]}]\n' "$token" > "$credentials"
+          chmod 644 "$credentials"
+          export DATABASE_URL="$TEST_DATABASE_URL"
+          docker run --rm --network host -e DATABASE_URL cloud-shield:ci migrate
+          docker run -d --name "$container" --network host -e DATABASE_URL -e PORT=18080 \
+            -e PRINCIPALS_FILE=/run/cloud-shield/principals.json \
+            -v "$credentials:/run/cloud-shield/principals.json:ro" cloud-shield:ci
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:18080/readyz
+          curl --fail --silent --show-error http://127.0.0.1:18080/healthz
+          curl --fail --silent --show-error http://127.0.0.1:18080/version
+          curl --fail --silent --show-error -H "Authorization: Bearer $token" http://127.0.0.1:18080/metrics
       - name: Scan source and container
         run: |
           docker run --rm -v "$PWD:/source:ro" aquasec/trivy:0.69.3 fs --scanners secret --exit-code 1 /source
           docker save cloud-shield:ci -o "$RUNNER_TEMP/cloud-shield.tar"
-          docker run --rm -v "$RUNNER_TEMP/cloud-shield.tar:/image.tar:ro" aquasec/trivy:0.69.3 image --input /image.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1
+          docker run --rm -v "$RUNNER_TEMP/cloud-shield.tar:/image.tar:ro" aquasec/trivy:0.69.3 image --input /image.tar --timeout 10m --no-progress --scanners vuln --severity HIGH,CRITICAL --exit-code 1

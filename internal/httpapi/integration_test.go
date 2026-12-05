@@ -70,6 +70,8 @@ func TestPostgresLifecycle(t *testing.T) {
 		{ID: "assessor", Token: "assessor", Tenant: "tenant_demo", Source: "demo_assessor", Scopes: []shared.Scope{shared.Assess}},
 		{ID: "sensor", Token: "sensor", Tenant: "tenant_demo", Source: "fixture_demo", Scopes: []shared.Scope{shared.Ingest}},
 		{ID: "operator", Token: "operator", Tenant: "tenant_demo", Scopes: []shared.Scope{shared.Read, shared.Operate}},
+		{ID: "admin", Token: "admin", Tenant: "tenant_demo", Scopes: []shared.Scope{shared.PolicyAdmin}},
+		{ID: "monitor", Token: "monitor", Tenant: "tenant_demo", Scopes: []shared.Scope{shared.Monitor}},
 		{ID: "other", Token: "other", Tenant: "tenant_other", Scopes: []shared.Scope{shared.Read}},
 	}
 	api := API{Store: db, Policy: bundle, Principals: actors, AllowFixtures: true, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
@@ -126,13 +128,16 @@ func TestPostgresLifecycle(t *testing.T) {
 	if assessmentCreates != 1 {
 		t.Fatalf("created %d assessments from one key", assessmentCreates)
 	}
-	if _, err := pool.Exec(ctx, "ALTER TABLE audit_log ADD CHECK (action != 'assessment.created') NOT VALID"); err != nil {
+	if _, err := pool.Exec(ctx, "ALTER TABLE audit_log ADD CONSTRAINT simulate_audit_failure CHECK (action != 'assessment.created') NOT VALID"); err != nil {
 		t.Fatal(err)
 	}
 	checkResponse(t, call("POST", "/v1/assessments", "assessor", "rollback-key", assessment), 503, (*shared.Alert)(nil))
 	var leaked int
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM assessments WHERE idempotency_key='rollback-key'").Scan(&leaked); err != nil || leaked != 0 {
 		t.Fatalf("failed audit left an assessment behind: count=%d err=%v", leaked, err)
+	}
+	if _, err := pool.Exec(ctx, "ALTER TABLE audit_log DROP CONSTRAINT simulate_audit_failure"); err != nil {
+		t.Fatal(err)
 	}
 	event := shared.RuntimeEvent{
 		Resource: shared.Resource{Tenant: "tenant_demo", Service: "service_api", Deployment: "dep_demo"},
@@ -213,6 +218,32 @@ func TestPostgresLifecycle(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT alert_id FROM runtime_events WHERE event_id='event-4'").Scan(&laterID); err != nil || laterID == activeID {
 		t.Fatalf("event outside window reused the old alert: id=%q err=%v", laterID, err)
 	}
+	input := bytes.Replace(assessment, []byte(`"capabilities_added": []`), []byte(`"capabilities_added": ["NET_RAW"]`), 1)
+	comparisonPayload := []byte(`{"candidate":{"version":"2026-12-05.v2","prohibited_capabilities":["NET_ADMIN","SYS_ADMIN","NET_RAW"]},"input":` + string(input) + "}")
+	checkResponse(t, call("POST", "/v1/policies/simulate", "operator", "", comparisonPayload), 403, (*shared.Alert)(nil))
+	foreign := bytes.Replace(comparisonPayload, []byte("tenant_demo"), []byte("tenant_other"), 1)
+	checkResponse(t, call("POST", "/v1/policies/simulate", "admin", "", foreign), 403, (*shared.Alert)(nil))
+	var comparison shared.PolicyComparison
+	checkResponse(t, call("POST", "/v1/policies/simulate", "admin", "", comparisonPayload), 200, &comparison)
+	if comparison.Active.Decision != shared.Allow || comparison.Candidate.Decision != shared.Deny {
+		t.Fatalf("unexpected policy comparison: %+v", comparison)
+	}
+	checkResponse(t, call("GET", "/v1/audit", "operator", "", nil), 200, &audit)
+	if len(audit) == 0 || audit[0].Action != "policy.simulated" ||
+		!strings.Contains(audit[0].Reason, comparison.Candidate.Checksum) {
+		t.Fatalf("policy simulation audit entry missing: %+v", audit)
+	}
+	checkResponse(t, call("POST", "/v1/assessments", "assessor", "after-preview", input), 201, &saved)
+	if saved.PolicyVersion != bundle.Version || saved.Decision != shared.Allow {
+		t.Fatal("simulation changed the active policy")
+	}
+	checkResponse(t, call("GET", "/metrics", "operator", "", nil), 403, (*shared.Alert)(nil))
+	metrics := call("GET", "/metrics", "monitor", "", nil)
+	checkResponse(t, metrics, 200, (*shared.Alert)(nil))
+	if !strings.Contains(metrics.Body.String(), `cloud_shield_runtime_ingest_total{outcome="duplicate"} 11`) ||
+		strings.Contains(metrics.Body.String(), "tenant_demo") {
+		t.Fatalf("unexpected metrics: %s", metrics.Body.String())
+	}
 }
 
 func readFixture(t *testing.T, path string) []byte {
@@ -225,7 +256,7 @@ func readFixture(t *testing.T, path string) []byte {
 }
 
 type testResponse interface {
-	*shared.Assessment | *shared.Alert | *shared.SimulationResult | *page[shared.Assessment] | *[]shared.AuditEntry
+	*shared.Assessment | *shared.Alert | *shared.SimulationResult | *shared.PolicyComparison | *page[shared.Assessment] | *[]shared.AuditEntry
 }
 
 // Keep optional response decoding typed, including status-only assertions.

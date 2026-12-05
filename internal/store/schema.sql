@@ -15,6 +15,12 @@ CREATE TABLE IF NOT EXISTS policy_bundles (
     version text PRIMARY KEY,
     checksum text NOT NULL
 );
+CREATE TABLE IF NOT EXISTS policy_activations (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    policy_version text NOT NULL REFERENCES policy_bundles(version),
+    build text NOT NULL,
+    activated_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
 CREATE TABLE IF NOT EXISTS assessments (
     id text PRIMARY KEY,
     tenant_id text NOT NULL,
