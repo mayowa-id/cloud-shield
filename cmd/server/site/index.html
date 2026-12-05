@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Try Cloud Shield's Go policy engine with four deployment scenarios and see the network isolation checks.">
+  <meta name="theme-color" content="#0c1514">
+  <title>Cloud Shield · Deployment Demo</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a href="/" class="brand"><span class="brand-icon" aria-hidden="true"></span>Cloud Shield</a>
+      <nav aria-label="Page">
+        <a href="#simulator">Simulator</a>
+        <a href="#isolation">Network isolation</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="hero" aria-labelledby="page-title">
+      <h1 id="page-title">Would this workload deploy?</h1>
+      <p>Choose a sample workload to see what Cloud Shield checks, what it decides, and why. Each example runs through the Go policy engine.</p>
+    </section>
+
+    <section id="simulator" class="simulator" aria-label="Deployment simulator">
+      <aside class="scenario-picker">
+        <h2>Workloads</h2>
+        <div id="scenarios" role="group" aria-label="Sample workloads">
+          <button type="button" data-scenario="safe" aria-pressed="true"><strong>Normal web app</strong><span>Standard container settings</span></button>
+          <button type="button" data-scenario="privileged" aria-pressed="false"><strong>Privileged container</strong><span>Requests elevated privileges</span></button>
+          <button type="button" data-scenario="vpn" aria-pressed="false"><strong>Possible VPN</strong><span>VPN purpose and exposed port</span></button>
+          <button type="button" data-scenario="port-only" aria-pressed="false"><strong>VPN port only</strong><span>Port exposed without other signals</span></button>
+        </div>
+      </aside>
+      <div class="workspace">
+        <div class="workspace-top">
+          <div>
+            <h2 id="scenario-name">Normal web app</h2>
+            <p id="scenario-summary">A web app with standard container settings and TCP port 8080.</p>
+          </div>
+          <button type="button" id="run" class="run">Run again</button>
+        </div>
+        <div class="workspace-grid" id="workspace" aria-busy="true">
+          <section class="configuration" aria-labelledby="config-title">
+            <div class="panel-title"><h3 id="config-title">Submitted configuration</h3><span>JSON</span></div>
+            <pre id="configuration" tabindex="0"><code>Loading example…</code></pre>
+          </section>
+          <section class="result" aria-labelledby="result-title" aria-live="polite" aria-atomic="true">
+            <div class="panel-title"><h3 id="result-title">Policy result</h3><span id="policy-version"></span></div>
+            <div id="decision" class="decision" data-tone="neutral">Evaluating</div>
+            <p id="outcome" class="outcome">Checking this workload…</p>
+            <p id="reason" class="reason"></p>
+            <ul id="findings" class="findings" aria-label="Policy findings"></ul>
+          </section>
+        </div>
+        <p class="caption">This demo evaluates preset configurations and simulates the startup decision.</p>
+        <noscript><p class="caption">Enable JavaScript to run the examples.</p></noscript>
+      </div>
+    </section>
+
+    <section id="isolation" class="isolation" aria-labelledby="isolation-title">
+      <div class="isolation-intro">
+        <h2 id="isolation-title">Network isolation</h2>
+        <p>Deployment rules check what a container requests. The Docker test checks what a running workload can reach. These are the verified results from the local reference environment.</p>
+      </div>
+      <div class="isolation-evidence">
+        <dl>
+          <div><dt>Tenant A to its own service</dt><dd class="permitted">Allowed</dd></div>
+          <div><dt>Tenant A to Tenant B</dt><dd>Blocked</dd></div>
+          <div><dt>Tenant A to the mock protected service</dt><dd>Blocked</dd></div>
+        </dl>
+        <div class="command">
+          <code id="test-command">sh scripts/check-isolation.sh</code>
+          <button type="button" id="copy">Copy</button>
+        </div>
+        <p class="caption">Run from the repository with Docker Compose. <a href="https://github.com/mayowa-id/cloud-shield/blob/dev/scripts/check-isolation.sh">View the test script</a>.</p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

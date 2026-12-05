@@ -46,6 +46,10 @@ Run `go test ./...` for unit tests and `go vet ./...` for static checks. To incl
 
 ## Try the deployment gate
 
+For the browser demo, run `go run ./cmd/server` and open `http://127.0.0.1:18085`. The page runs the same four presets through the bundled Go policy and displays the local Docker isolation evidence. It needs no credentials or database.
+
+To publish the browser demo, import the repository into Vercel, select `dev` as the production branch, and use the repository root. The Go preset in `vercel.json` picks up `cmd/server/main.go`. Leave the build command on its default and leave environment variables empty. [Vercel Go runtime](https://vercel.com/docs/functions/runtimes/go)
+
 Start the API using the local setup above. From a second terminal, run:
 
 ```powershell

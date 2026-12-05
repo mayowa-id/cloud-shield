@@ -11,3 +11,5 @@ Follow the [local setup guide](docs/operations.md#local-setup) with Go 1.27.4, P
 ```
 
 [API reference](docs/openapi.yaml) · [Test and release status](docs/results.md)
+
+For the reviewer-facing browser demo, run `go run ./cmd/server` and open `http://127.0.0.1:18085`.

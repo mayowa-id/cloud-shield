@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/mayowa-id/cloud-shield/internal/admission"
+	"github.com/mayowa-id/cloud-shield/internal/demo"
 	"github.com/mayowa-id/cloud-shield/internal/shared"
 )
 
@@ -58,18 +59,8 @@ func run() error {
 	if err := json.Unmarshal(data, &input); err != nil {
 		return fmt.Errorf("decode workload fixture: %w", err)
 	}
-	switch *scenario {
-	case "safe":
-	case "privileged":
-		privileged := true
-		input.Workload.Privileged = &privileged
-	case "vpn":
-		input.Workload.Purpose = shared.VPN
-		input.Workload.Ports = append(input.Workload.Ports, shared.Port{Protocol: shared.UDP, Number: 1194})
-	case "port-only":
-		input.Workload.Ports = append(input.Workload.Ports, shared.Port{Protocol: shared.UDP, Number: 1194})
-	default:
-		return fmt.Errorf("unknown fixture scenario %q", *scenario)
+	if err := demo.ApplyScenario(&input, *scenario); err != nil {
+		return fmt.Errorf("%w %q", err, *scenario)
 	}
 	token, err := readToken(*credentials, input)
 	if err != nil {
