@@ -9,7 +9,7 @@
   --accent: #304fb1;
   --accent-wash: #edf2ff;
   --accent-line: #b7c6f2;
-  --amber: #865009;
+  --green: #177044;
   --red: #a82c46;
   --mono: "IBM Plex Mono", Consolas, monospace;
   font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -69,9 +69,8 @@ pre { padding: .8rem .95rem; margin: 0; min-height: 14rem; max-height: 16rem; ov
 pre:focus-visible { outline-offset: -3px; }
 .result { background: var(--panel); }
 .decision { margin: 1rem .95rem .35rem; font: 700 clamp(1.65rem, 3vw, 2.45rem)/1.05 var(--mono); letter-spacing: -.055em; overflow-wrap: anywhere; }
-.decision[data-tone="allow"] { color: var(--accent); }
-.decision[data-tone="deny"] { color: var(--red); }
-.decision[data-tone="review"] { color: var(--amber); }
+.decision[data-tone="allow"] { color: var(--green); }
+.decision[data-tone="deny"], .decision[data-tone="review"] { color: var(--red); }
 .decision[data-tone="neutral"] { color: var(--muted); font-size: 1.5rem; letter-spacing: -.04em; }
 .outcome, .reason { padding: 0 .95rem; line-height: 1.55; }
 .outcome { font-weight: 650; }
@@ -89,7 +88,7 @@ pre:focus-visible { outline-offset: -3px; }
 .isolation dl div { display: flex; align-items: baseline; justify-content: space-between; gap: .8rem; padding: .75rem 0; }
 .isolation dl div + div { border-top: 1px solid var(--line); }
 .isolation dd { margin: 0; color: var(--red); font-weight: 680; }
-.isolation .permitted { color: var(--accent); }
+.isolation .permitted { color: var(--green); }
 .command { display: flex; align-items: center; justify-content: space-between; gap: .65rem; padding: .5rem .6rem .5rem .8rem; border: 1px solid var(--line); background: var(--code); border-radius: .5rem; }
 .command code { font-size: .9rem; overflow-wrap: anywhere; }
 #copy { padding: .38rem .6rem; }
