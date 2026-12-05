@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http/httptest"
@@ -63,7 +64,22 @@ func TestPostgresLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.RegisterPolicy(ctx, bundle); err != nil {
+	if err := db.ActivatePolicy(ctx, bundle, "build-one"); err != nil {
+		t.Fatal(err)
+	}
+	next, err := policy.Load([]byte(`{"version":"demo-v2","prohibited_capabilities":["NET_ADMIN","SYS_ADMIN","NET_RAW"]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.ActivatePolicy(ctx, next, "build-two"); err != nil {
+		t.Fatal(err)
+	}
+	mismatch := next
+	mismatch.Checksum = bundle.Checksum
+	if err := db.ActivatePolicy(ctx, mismatch, "rejected-build"); !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("activation accepted a conflicting checksum: %v", err)
+	}
+	if err := db.ActivatePolicy(ctx, bundle, "rollback-build"); err != nil {
 		t.Fatal(err)
 	}
 	actors := []shared.Principal{
@@ -71,6 +87,7 @@ func TestPostgresLifecycle(t *testing.T) {
 		{ID: "sensor", Token: "sensor", Tenant: "tenant_demo", Source: "fixture_demo", Scopes: []shared.Scope{shared.Ingest}},
 		{ID: "operator", Token: "operator", Tenant: "tenant_demo", Scopes: []shared.Scope{shared.Read, shared.Operate}},
 		{ID: "admin", Token: "admin", Tenant: "tenant_demo", Scopes: []shared.Scope{shared.PolicyAdmin}},
+		{ID: "policy-auditor", Token: "policy-auditor", Tenant: "tenant_demo", Scopes: []shared.Scope{shared.PolicyAudit}},
 		{ID: "monitor", Token: "monitor", Tenant: "tenant_demo", Scopes: []shared.Scope{shared.Monitor}},
 		{ID: "other", Token: "other", Tenant: "tenant_other", Scopes: []shared.Scope{shared.Read}},
 	}
@@ -84,6 +101,17 @@ func TestPostgresLifecycle(t *testing.T) {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, request)
 		return response
+	}
+	const activationsPath = "/v1/policies/activations"
+	checkResponse(t, call("GET", activationsPath, "", "", nil), 401, (*shared.Alert)(nil))
+	checkResponse(t, call("GET", activationsPath, "admin", "", nil), 403, (*shared.Alert)(nil))
+	var activations []shared.PolicyActivation
+	checkResponse(t, call("GET", activationsPath, "policy-auditor", "", nil), 200, &activations)
+	if len(activations) != 3 || activations[0].Build != "rollback-build" ||
+		activations[0].Version != bundle.Version || activations[0].Checksum != bundle.Checksum ||
+		activations[1].Version != next.Version || activations[1].Checksum != next.Checksum ||
+		activations[2].Build != "build-one" || activations[0].ActivatedAt.IsZero() {
+		t.Fatalf("unexpected policy activation history: %+v", activations)
 	}
 	assessment := readFixture(t, "../../testdata/assessment.json")
 	var saved shared.Assessment
@@ -256,7 +284,7 @@ func readFixture(t *testing.T, path string) []byte {
 }
 
 type testResponse interface {
-	*shared.Assessment | *shared.Alert | *shared.SimulationResult | *shared.PolicyComparison | *page[shared.Assessment] | *[]shared.AuditEntry
+	*shared.Assessment | *shared.Alert | *shared.SimulationResult | *shared.PolicyComparison | *page[shared.Assessment] | *[]shared.AuditEntry | *[]shared.PolicyActivation
 }
 
 // Keep optional response decoding typed, including status-only assertions.

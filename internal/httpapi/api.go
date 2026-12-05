@@ -74,8 +74,9 @@ type healthResponse struct {
 }
 
 type versionResponse struct {
-	Build  string `json:"build"`
-	Policy string `json:"policy_version"`
+	Build    string `json:"build"`
+	Policy   string `json:"policy_version"`
+	Checksum string `json:"policy_checksum"`
 }
 
 type page[T shared.Assessment | shared.Alert] struct {
@@ -105,7 +106,7 @@ func (a API) Handler() http.Handler {
 		write(w, http.StatusOK, healthResponse{"ready"})
 	})
 	mux.HandleFunc("GET /version", func(w http.ResponseWriter, _ *http.Request) {
-		write(w, http.StatusOK, versionResponse{a.Build, a.Policy.Version})
+		write(w, http.StatusOK, versionResponse{Build: a.Build, Policy: a.Policy.Version, Checksum: a.Policy.Checksum})
 	})
 	mux.HandleFunc("POST /v1/assessments", a.require(shared.Assess, a.assess))
 	mux.HandleFunc("GET /v1/assessments/{id}", a.require(shared.Read, a.assessment))
@@ -118,6 +119,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/alerts/{id}/simulate", a.require(shared.Operate, a.simulate))
 	mux.HandleFunc("GET /v1/audit", a.require(shared.Operate, a.audit))
 	mux.HandleFunc("POST /v1/policies/simulate", a.require(shared.PolicyAdmin, a.simulatePolicy))
+	mux.HandleFunc("GET /v1/policies/activations", a.require(shared.PolicyAudit, a.policyActivations))
 	mux.HandleFunc("GET /metrics", a.require(shared.Monitor, a.serveMetrics))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestID := newID()
@@ -445,7 +447,7 @@ func fail(w http.ResponseWriter, status int, code, detail string) {
 	write(w, status, responseError{code, detail, w.Header().Get("X-Request-ID")})
 }
 
-func write[T healthResponse | versionResponse | responseError | shared.Assessment | shared.Alert | shared.EventReceipt | shared.SimulationResult | shared.PolicyComparison | []shared.AuditEntry | page[shared.Assessment] | page[shared.Alert]](w http.ResponseWriter, status int, body T) {
+func write[T healthResponse | versionResponse | responseError | shared.Assessment | shared.Alert | shared.EventReceipt | shared.SimulationResult | shared.PolicyComparison | []shared.PolicyActivation | []shared.AuditEntry | page[shared.Assessment] | page[shared.Alert]](w http.ResponseWriter, status int, body T) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)

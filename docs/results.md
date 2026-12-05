@@ -20,3 +20,5 @@ The initial image built under WSL Docker and passed liveness, readiness, version
 The initial image scan reported 7 high-severity Alpine package findings and 18 high-severity Go binary findings. The release changes use Go 1.27.4, pgx 5.11.0, updated transitive libraries and a scratch runtime with the CA certificate bundle. The upgraded Go suite passed against PostgreSQL 18, along with vet, module checksum verification and a static Linux amd64 cross-build. WSL stopped returning output during the patched image build and vulnerability database download. Rerun the image smoke and vulnerability checks before release.
 
 Hosted smoke testing, rollback verification and GitHub CI results remain open.
+
+The PostgreSQL integration suite also passed for policy activation history. It verified that reactivating a previous bundle added a new history entry, a conflicting checksum left history intact, and the platform audit scope was required to read the endpoint.

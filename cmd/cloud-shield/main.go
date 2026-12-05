@@ -86,17 +86,22 @@ func run(logger *slog.Logger) error {
 	if err != nil || numericPort == 0 {
 		return errors.New("PORT must be between 1 and 65535")
 	}
-	if err := db.RegisterPolicy(startup, bundle); err != nil {
-		return errors.New("could not register policy version, check database and bundle checksum")
+	listener, err := net.Listen("tcp", net.JoinHostPort(host, port))
+	if err != nil {
+		return fmt.Errorf("bind HTTP listener: %w", err)
+	}
+	defer listener.Close()
+	if err := db.ActivatePolicy(startup, bundle, build); err != nil {
+		return errors.New("could not record policy activation, check migrations and bundle checksum")
 	}
 	api := httpapi.API{Store: db, Policy: bundle, Principals: principals, AllowFixtures: fixtures, Build: build, Logger: logger}
 	server := &http.Server{
-		Addr: net.JoinHostPort(host, port), Handler: api.Handler(), ReadHeaderTimeout: 3 * time.Second,
+		Handler: api.Handler(), ReadHeaderTimeout: 3 * time.Second,
 		ReadTimeout: 10 * time.Second, WriteTimeout: 12 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10,
 	}
 	result := make(chan error, 1)
-	go func() { result <- server.ListenAndServe() }()
-	logger.Info("listening", "address", server.Addr, "policy_version", bundle.Version)
+	go func() { result <- server.Serve(listener) }()
+	logger.Info("listening", "address", listener.Addr().String(), "policy_version", bundle.Version, "policy_checksum", bundle.Checksum)
 	select {
 	case err := <-result:
 		return err
@@ -135,7 +140,7 @@ func loadPrincipals(path string) ([]shared.Principal, error) {
 		}
 		for _, scope := range principal.Scopes {
 			switch scope {
-			case shared.Assess, shared.Read, shared.Ingest, shared.Operate, shared.PolicyAdmin, shared.Monitor:
+			case shared.Assess, shared.Read, shared.Ingest, shared.Operate, shared.PolicyAdmin, shared.PolicyAudit, shared.Monitor:
 			default:
 				return nil, errors.New("invalid principal scope")
 			}

@@ -35,6 +35,7 @@ const (
 	Ingest      Scope = "ingest"
 	Operate     Scope = "operate"
 	PolicyAdmin Scope = "policy_admin"
+	PolicyAudit Scope = "policy_audit"
 	Monitor     Scope = "monitor"
 
 	TCP                      Protocol         = "tcp"
@@ -214,6 +215,14 @@ type PolicyComparison struct {
 	ConfigHash string           `json:"evaluated_config_hash"`
 	Active     PolicyEvaluation `json:"active"`
 	Candidate  PolicyEvaluation `json:"candidate"`
+}
+
+type PolicyActivation struct {
+	ID          int64     `json:"id"`
+	Version     string    `json:"policy_version"`
+	Checksum    string    `json:"policy_checksum"`
+	Build       string    `json:"build"`
+	ActivatedAt time.Time `json:"activated_at"`
 }
 
 type Cursor struct {

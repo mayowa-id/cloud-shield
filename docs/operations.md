@@ -47,6 +47,7 @@ Run `go test ./...` for unit tests and `go vet ./...` for static checks. To incl
 - Use the response request ID to locate JSON logs. Request bodies, tokens and raw database errors are excluded.
 - After a transient `503`, retry the assessment with its original idempotency key, or replay the event with its original source, ID and body. Use a new assessment key for a fresh decision.
 - A policy version is bound to its file checksum. Deploy a fresh version for modified policy content. Roll back by redeploying a previous known bundle and use new request keys for fresh evaluations.
+- Run migrations before upgrading to a build that records policy activations. Give the runtime database role insert and select access to policy activation history and usage on its identity sequence.
 - Run the migration command with a schema-owner credential. In shared staging grant the application account read/insert on registry-independent records it writes, read access to the registry, update access to alerts, and only insert/select plus sequence usage for audit. Retain schema ownership outside the application account.
 - Back up PostgreSQL before schema changes and verify restoration into an isolated database. Keep deployment and migration rollback decisions separate in the release checklist.
 
@@ -60,6 +61,7 @@ The local prototype uses a per-process fixed-window request quota. Shared deploy
 
 - Grant `policy_admin` to a tenant-scoped administrator. Submit a registered deployment's assessment input and a candidate policy version and capability list to `POST /v1/policies/simulate`. Review both decisions, rule findings and bundle checksums. The audit entry records the actor, deployment, candidate checksum and both decisions. The active bundle remains the one configured at startup.
 - Grant `monitor` to a dedicated scraper identity. Scrape `GET /metrics` with its bearer credential. Request counts are grouped by HTTP status class, admission evaluation reports count and total duration, and runtime ingest reports accepted events, duplicates and errors after authorization. The process uses fixed labels and metrics reset on restart.
+- Grant `policy_audit` to platform auditors. `GET /v1/policies/activations` lists the 50 most recent service starts with the build, policy version, checksum, and activation time. Each replica records its own start. Use `/version` to verify the bundle on the instance answering a request. A rollback creates a new activation entry for the previous bundle.
 
 For a local preview, take the registered workload in `testdata/assessment.json`, set its added capabilities to `["NET_RAW"]`, wrap it in `input`, and submit it with this `candidate` object:
 

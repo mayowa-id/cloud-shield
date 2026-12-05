@@ -12,6 +12,15 @@ import (
 	"github.com/mayowa-id/cloud-shield/internal/shared"
 )
 
+func (a API) policyActivations(w http.ResponseWriter, r *http.Request, _ shared.Principal) {
+	history, err := a.Store.PolicyActivations(r.Context())
+	if err != nil {
+		a.handleError(w, err)
+		return
+	}
+	write(w, http.StatusOK, history)
+}
+
 func (a API) simulatePolicy(w http.ResponseWriter, r *http.Request, actor shared.Principal) {
 	var request shared.PolicySimulationRequest
 	if !decode(w, r, &request) {
