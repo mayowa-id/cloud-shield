@@ -18,6 +18,8 @@ The workload registry binds tenant, service and deployment IDs. Event sources ha
 
 Run these commands from the repository root with Go 1.27.4 or newer, PowerShell, and Docker Compose. If you already have a local PostgreSQL instance, use its connection string and run `testdata/seed.sql` there.
 
+If another service owns local port 55432, set `CLOUD_SHIELD_POSTGRES_PORT` before running Docker Compose. Use the same port in `DATABASE_URL` and `TEST_DATABASE_URL`.
+
 ```powershell
 docker compose up -d --wait postgres
 $env:DATABASE_URL = 'postgres://cloudshield:local-demo-only@127.0.0.1:55432/cloudshield?sslmode=disable'
