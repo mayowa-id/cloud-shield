@@ -235,7 +235,7 @@ func (a API) assess(w http.ResponseWriter, r *http.Request, actor shared.Princip
 	a.metrics.observeEvaluation(time.Since(start))
 	result.ID = newID()
 	result.EvaluatedAt = time.Now().UTC().Truncate(time.Microsecond)
-	result.ExpiresAt = result.EvaluatedAt.Add(5 * time.Minute)
+	result.ExpiresAt = result.EvaluatedAt.Add(shared.AssessmentTTL)
 	result, replay, err := a.Store.SaveAssessment(r.Context(), actor, key, input, result)
 	if err != nil {
 		a.handleError(w, err)

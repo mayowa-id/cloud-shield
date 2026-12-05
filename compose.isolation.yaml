@@ -1,0 +1,32 @@
+x-test-service: &test-service
+  image: busybox:1.37
+  command: ["sh", "-ec", "printf 'ok\\n' > /tmp/ready; exec httpd -f -p 8080 -h /tmp"]
+  user: "65534:65534"
+  read_only: true
+  tmpfs: ["/tmp:mode=1777"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  healthcheck:
+    test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/ready"]
+    interval: 1s
+    timeout: 2s
+    retries: 10
+
+services:
+  tenant-a:
+    <<: *test-service
+    networks: [tenant_a]
+  tenant-b:
+    <<: *test-service
+    networks: [tenant_b]
+  protected:
+    <<: *test-service
+    networks: [protected]
+
+networks:
+  tenant_a:
+    internal: true
+  tenant_b:
+    internal: true
+  protected:
+    internal: true

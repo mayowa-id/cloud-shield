@@ -2,6 +2,8 @@ package shared
 
 import "time"
 
+const AssessmentTTL = 5 * time.Minute
+
 type TenantID string
 type ServiceID string
 type DeploymentID string
@@ -117,6 +119,21 @@ type Assessment struct {
 	Reason        string    `json:"reason"`
 	EvaluatedAt   time.Time `json:"evaluated_at"`
 	ExpiresAt     time.Time `json:"expires_at"`
+}
+
+type AdmissionOutcome string
+
+const (
+	AdmissionStarted  AdmissionOutcome = "STARTED"
+	AdmissionHeld     AdmissionOutcome = "HELD"
+	AdmissionBlocked  AdmissionOutcome = "BLOCKED"
+	AdmissionFailed   AdmissionOutcome = "FAILED"
+	AdmissionObserved AdmissionOutcome = "OBSERVED"
+)
+
+type AdmissionResult struct {
+	Outcome    AdmissionOutcome `json:"outcome"`
+	Assessment *Assessment      `json:"assessment,omitempty"`
 }
 
 type EventType string

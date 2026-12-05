@@ -41,6 +41,40 @@ Run `./scripts/demo.ps1` in a second terminal. If Windows blocks repository scri
 
 Run `go test ./...` for unit tests and `go vet ./...` for static checks. To include PostgreSQL integration tests, set `TEST_DATABASE_URL` to a disposable database with schema creation privileges. CI runs race tests on Linux, where a compatible C toolchain is available.
 
+## Try the deployment gate
+
+Start the API using the local setup above. From a second terminal, run:
+
+```powershell
+go run ./cmd/admission-fixture -scenario safe
+go run ./cmd/admission-fixture -scenario privileged
+go run ./cmd/admission-fixture -scenario vpn
+go run ./cmd/admission-fixture -scenario port-only
+```
+
+Expect `STARTED`, `BLOCKED`, `HELD`, and `STARTED` in that order. `fixture_started` reports whether the simulated start callback ran. The fixture uses the assessor credential from `principals.json` and sends requests to `http://127.0.0.1:8080`. Use `-api`, `-principals`, or `-policy` when your local settings differ.
+
+The adapter requires a fresh decision for the same tenant, service, deployment, expected policy version, image digest, and effective configuration. It resolves the configuration again before invoking start. Use the same attempt key for a retry with identical input, and a new key for a new admission after expiry or a configuration change.
+
+The fixture exercises the deployment gate without launching a container. Pass `-shadow` to record the same decision without invoking the simulated start callback.
+
+## Run a portable pre-deploy check
+
+Build the Go command and configure `CLOUD_SHIELD_TOKEN` as a CI secret. Feed it the effective metadata produced by your deployment controller. Use the binary directly so the shell receives its original exit code:
+
+```sh
+go build -o deployment-check ./cmd/deployment-check
+./deployment-check -api "$ASSESSMENT_API" -policy demo-v1 -key "$DEPLOYMENT_ATTEMPT" < effective-config.json
+```
+
+The check defaults to shadow mode and writes the assessment as JSON. A valid assessment exits `0` in shadow mode. Run with `-enforce` to let only `ALLOW` exit `0`. `REVIEW` exits `2`, `DENY` exits `3`, and invalid or unavailable assessments exit `1` in either mode.
+
+The deployment controller owns startup. It must pin the evaluated digest and settings, recheck freshness and the approved policy version at launch, and treat retries of the same attempt idempotently. Runtime network controls enforce isolation between workloads and protected services.
+
+## Verify the reference network boundary
+
+From a shell with Docker Compose, run `sh scripts/check-isolation.sh`. It starts three unprivileged test services on separate internal networks, verifies that same-tenant traffic succeeds, and checks that tenant A cannot reach tenant B or the mock protected service by IP. The script checks both target services from their own networks before testing isolation and removes the temporary stack afterward. [Docker Compose networks](https://docs.docker.com/reference/compose-file/networks/)
+
 ## Troubleshooting
 
 - Check `/healthz` for process liveness and `/readyz` for database connectivity. The service registers the immutable bundle before accepting requests.
@@ -53,7 +87,7 @@ Run `go test ./...` for unit tests and `go vet ./...` for static checks. To incl
 
 ## Hosting sequence
 
-Build the container with the Git commit as `BUILD_VERSION`. Use a staging service with `ALLOW_FIXTURES=false`, provision a service-reachable database, run migrations before the web process starts, and supply credentials through the platform's secret configuration. Configure the platform health check for `/healthz` and verify readiness independently. Verify authenticated routes with staging-only credentials and use the previous service revision to check rollback. See the [Naijacloud web service guide](https://naijacloud.com/docs/deploy/web-services).
+Build the container with the Git commit as `BUILD_VERSION`. Use a staging service with `ALLOW_FIXTURES=false`, provision a service-reachable database, run migrations before the web process starts, and supply credentials through the environment's secret configuration. Configure the health check for `/healthz` and verify readiness independently. Verify authenticated routes with staging-only credentials and use the previous service revision to check rollback.
 
 The local prototype uses a per-process fixed-window request quota. Shared deployments should apply ingress quotas across instances. Decisions expire after five minutes. An eventual orchestrator must verify the decision's scope, image and effective configuration again before starting the workload.
 

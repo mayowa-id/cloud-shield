@@ -17,8 +17,14 @@ The end-to-end timings use nearest-rank percentiles and include the PowerShell c
 
 The initial image built under WSL Docker and passed liveness, readiness, version and authenticated metrics checks as UID 65532. Go 1.25.14 on Linux passed the race-enabled suite with disposable PostgreSQL 17, including the policy comparison and metrics authorization tests. The policy comparison test also confirmed that a candidate does not replace the active bundle. The Trivy source scan reported no secret findings.
 
-The initial image scan reported 7 high-severity Alpine package findings and 18 high-severity Go binary findings. The release changes use Go 1.27.4, pgx 5.11.0, updated transitive libraries and a scratch runtime with the CA certificate bundle. The upgraded Go suite passed against PostgreSQL 18, along with vet, module checksum verification and a static Linux amd64 cross-build. WSL stopped returning output during the patched image build and vulnerability database download. Rerun the image smoke and vulnerability checks before release.
+The initial image scan reported 7 high-severity Alpine package findings and 18 high-severity Go binary findings. The release changes use Go 1.27.4, pgx 5.11.0, updated transitive libraries and a scratch runtime with the CA certificate bundle. The upgraded Go suite passed against PostgreSQL 18, along with vet, module checksum verification and a static Linux amd64 cross-build. The rebuilt scratch image passed PostgreSQL migrations, liveness, readiness, version and authenticated metrics checks as UID 65532.
 
-Hosted smoke testing, rollback verification and GitHub CI results remain open.
+The patched image passed the Trivy scan with zero high or critical findings. The source scan also reported no secrets. Hosted smoke testing, rollback verification and GitHub CI results remain open.
 
 The PostgreSQL integration suite also passed for policy activation history. It verified that reactivating a previous bundle added a new history entry, a conflicting checksum left history intact, and the platform audit scope was required to read the endpoint.
+
+## Local deployment gate
+
+The Go fixture ran against the running API and PostgreSQL. The safe web and port-only scenarios reached the simulated start callback. The privileged scenario was blocked, and the VPN-indicator scenario was held for review. Gate tests also checked rejection of expired or mismatched assessments, a changed image digest, redirects, and an unavailable API.
+
+The portable pre-deploy command ran against the same stack. It returned exit codes `0` for a safe workload, `2` for VPN review and `3` for a privileged workload in enforcement mode. Shadow mode returned `0` with the privileged-workload denial in its JSON report. The Compose isolation check verified working same-tenant traffic and blocked direct IP access from tenant A to tenant B and the mock protected service.

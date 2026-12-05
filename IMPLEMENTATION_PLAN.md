@@ -1,6 +1,6 @@
 # Cloud Shield implementation plan
 
-**Planning baseline:** 4 December 2026. The Cloud Shield repository has no commits or application files. The attached NaijaShield specification is the product reference. Cloud Shield is the working project name and Naijacloud is the proposed hosting and integration platform.
+**Planning baseline:** 4 December 2026. The attached NaijaShield specification is the product reference. Cloud Shield is a platform-neutral cloud threat assessment system written in Go.
 
 ## 1. Delivery target
 
@@ -13,7 +13,7 @@ Build a Go service that evaluates deployment metadata against a versioned policy
 | P0 | Synthetic event ingest and alert correlation | Replay yields one event and one alert occurrence, distinct related events correlate |
 | P0 | CI, local demo, deployment package and runbook | Green checks, repeatable walkthrough and a documented hosting path |
 | P1 | Operator workflow, policy simulation, exceptions and metrics | Audited alert transitions, versioned policy changes, and measurable service health |
-| P2 | Platform discovery and authorized shadow admission | Platform-approved contract and staging evidence for a production decision |
+| P2 | Portable admission integration and staging | Repeatable shadow and enforcement checks with a reference deployment environment |
 
 Use one Go binary and PostgreSQL for the MVP. Run the policy engine in process, use versioned policy files in Git and use PostgreSQL transactions for durable writes. A fixture runner and a scripted walkthrough cover operator-facing demo needs. A dashboard and notifications can follow once the API and workflow stabilize.
 
@@ -29,7 +29,7 @@ The estimates are planning ranges for one engineer with Go and PostgreSQL experi
 | M3. Synthetic runtime alerts | 3–4 days | M2 | Replay, correlation and rollback pass under concurrent ingest |
 | M4. Release verification and demo | 2–4 days | M3 | Clean checkout reproduces the demo, release image passes smoke tests |
 | M5. Operator workflow and governance | 3–5 days | M4 | Operators can triage alerts and simulate policy changes with audit history |
-| M6. Naijacloud integration discovery | Platform-dependent | Local MVP and platform owners | Signed-off staging contract and shadow-mode exit criteria |
+| M6. Portable staging integration | Environment-dependent | Local MVP and release image | Reproducible admission and network isolation checks |
 
 ### M0. Scaffold and contracts
 
@@ -69,7 +69,7 @@ The estimates are planning ranges for one engineer with Go and PostgreSQL experi
 2. Add redacted request logging for assessment, event and alert outcomes. Record a baseline for evaluation and end-to-end admission latency, including methodology and sample size. Treat the attachment's 25 ms rule-evaluation and 100 ms admission p99 figures as provisional targets until measured.
 3. Run the local demo from a clean checkout. Show the safe web assessment, privileged denial, VPN review and port-only case. Replay one synthetic event, submit a distinct event in the same window, then show the alert count, audit history and cross-tenant access checks.
 4. Package the run instructions, OpenAPI, threat model, architecture, operations and rollback runbook, limitations, demo script and test evidence. Include CI and deployment references when available.
-5. For hosted staging, connect the release branch or image through Naijacloud's web-service workflow. Verify the listening port and health-check settings in the chosen environment. Supply config via environment variables and use a service-reachable PostgreSQL instance if hosting the full demo. Keep locally generated telemetry in the local demo and restrict access to hosted assessment and alert routes. Begin with an unprivileged health/version smoke deployment if hosted database access is pending. Record build logs, HTTPS smoke results and a rollback check. Confirm account access and costs before provisioning. [Naijacloud quickstart](https://naijacloud.com/docs/quickstart) · [Web service deployment and rollback](https://naijacloud.com/docs/deploy/web-services)
+5. Deploy the release image to an isolated reference environment with PostgreSQL. Verify liveness, readiness and authenticated API access. Supply config and credentials through the environment's secret mechanism. Record smoke results and a rollback check.
 
 ### M5. Operator workflow and governance
 
@@ -78,11 +78,12 @@ The estimates are planning ranges for one engineer with Go and PostgreSQL experi
 - Add narrowly scoped, expiring and approved exceptions with explicit eligible rules and an audit trail. Cover expiry, concurrent updates and policy rollback in tests.
 - Add restricted metrics for request outcomes, evaluation latency, ingest errors and duplicate rates. Keep tenant IDs and other high-cardinality identifiers out of metric labels. Agree on raw-event and audit retention before enabling cleanup in a shared environment.
 
-### M6. Naijacloud discovery and staging
+### M6. Portable staging integration
 
-- Confirm the workload runtime, authoritative metadata and deployment hook, existing tenant isolation, workload identity, acceptable-use definitions and exception policy with the platform team. Confirm alert ownership, telemetry coverage, retention, admission latency and outage behavior.
-- Build an adapter contract for authenticated effective metadata, tenant/workload identity, image digest and config hash. Define where the orchestrator rechecks those bindings and decision freshness before startup. Choose fail behavior with platform owners and exercise it in staging.
-- Run authorized shadow admission on designated staging workloads and measure policy disagreement, false positives, integration latency and failure handling. Obtain sign-off on promotion thresholds and rollback criteria. Extend runtime telemetry only after ownership, permissions and data handling are agreed. Any live enforcement belongs to a separately reviewed platform release with scoped authority, operator approval, outcome verification and rollback.
+- Use the Go deployment check in an isolated reference pipeline. Supply effective settings from the trusted deployment controller and use an assessor identity bound to the tenant and source. Record decisions in shadow mode, then enforce those decisions and verify that assessment errors stop the release.
+- Bind the release to the assessed image digest and effective settings. Use the Go adapter's final recheck or an equivalent atomic check in the deployment controller. Route review outcomes to an operator. Define explicit prohibited-service policy before treating confirmed VPN, proxy or relay use as a denial.
+- Verify network policy with two staging tenants and benign test services. Test that approved traffic succeeds, cross-tenant traffic is denied, and workloads cannot reach a mock protected service. Keep isolation controls at the runtime or network layer even if the assessment API is unavailable.
+- Record admission results, rollback behavior and runtime telemetry coverage. Apply the same contracts in other environments.
 
 ## 3. Acceptance checks
 

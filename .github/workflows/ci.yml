@@ -39,6 +39,7 @@ jobs:
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
       - run: npx --yes @redocly/cli@2.0.0 lint --extends=minimal docs/openapi.yaml
       - run: docker build --build-arg BUILD_VERSION="$GITHUB_SHA" -t cloud-shield:ci .
+      - run: sh scripts/check-isolation.sh
       - name: Smoke test release image
         run: |
           set -eu
