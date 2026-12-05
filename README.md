@@ -10,4 +10,4 @@ Follow the [local setup guide](docs/operations.md#local-setup) with Go 1.27.4, P
 ./scripts/demo.ps1
 ```
 
-[API reference](docs/openapi.yaml) · [Implementation plan](IMPLEMENTATION_PLAN.md) · [Test and release status](docs/results.md)
+[API reference](docs/openapi.yaml) · [Test and release status](docs/results.md)

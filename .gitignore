@@ -2,4 +2,5 @@
 /bin/
 /.local/
 /principals.json
+/IMPLEMENTATION_PLAN.md
 *.exe

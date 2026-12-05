@@ -2,5 +2,6 @@
 .local
 .env
 principals.json
+IMPLEMENTATION_PLAN.md
 bin
 *.exe
