@@ -69,7 +69,7 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("load policy: %w", err)
 	}
-	principals, err := loadPrincipals(os.Getenv("PRINCIPALS_FILE"))
+	principals, err := loadPrincipals(os.Getenv("PRINCIPALS_FILE"), os.Getenv("PRINCIPALS_JSON"))
 	if err != nil {
 		return err
 	}
@@ -119,14 +119,25 @@ func setting(name, fallback string) string {
 	return fallback
 }
 
-func loadPrincipals(path string) ([]shared.Principal, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, errors.New("PRINCIPALS_FILE must point to a readable credential file")
+func loadPrincipals(path, inline string) ([]shared.Principal, error) {
+	var data []byte
+	switch {
+	case path != "" && inline != "":
+		return nil, errors.New("configure exactly one of PRINCIPALS_FILE or PRINCIPALS_JSON")
+	case inline != "":
+		data = []byte(inline)
+	case path != "":
+		var err error
+		data, err = os.ReadFile(path)
+		if err != nil {
+			return nil, errors.New("PRINCIPALS_FILE must point to a readable credential file")
+		}
+	default:
+		return nil, errors.New("PRINCIPALS_FILE or PRINCIPALS_JSON is required")
 	}
 	var principals []shared.Principal
 	if err := json.Unmarshal(data, &principals); err != nil || len(principals) == 0 {
-		return nil, errors.New("invalid principals file")
+		return nil, errors.New("invalid principals JSON")
 	}
 	ids := make(map[string]bool)
 	tokens := make(map[string]bool)

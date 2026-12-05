@@ -36,7 +36,8 @@ Run `./scripts/demo.ps1` in a second terminal. If Windows blocks repository scri
 | Setting | Value |
 |---|---|
 | `DATABASE_URL` | Required PostgreSQL connection string |
-| `PRINCIPALS_FILE` | Required credential file for serving |
+| `PRINCIPALS_FILE` | Path to a readable credential file. Set this or `PRINCIPALS_JSON`. |
+| `PRINCIPALS_JSON` | Credential JSON array supplied through a runtime secret environment variable. |
 | `POLICY_FILE` | Defaults to `policies/demo-v1.json` |
 | `HOST`, `PORT` | Default to `127.0.0.1` and `8080` |
 | `ALLOW_FIXTURES` | Defaults to false. Enabling it requires a loopback bind. |

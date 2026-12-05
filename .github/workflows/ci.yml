@@ -43,17 +43,15 @@ jobs:
       - name: Smoke test release image
         run: |
           set -eu
-          credentials=$(mktemp)
           container=cloud-shield-ci-smoke
-          trap 'docker rm -f "$container" >/dev/null 2>&1 || true; rm -f "$credentials"' EXIT
+          trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
           token=$(openssl rand -hex 32)
-          printf '[{"id":"smoke","tenant_id":"tenant_demo","token":"%s","scopes":["monitor"]}]\n' "$token" > "$credentials"
-          chmod 644 "$credentials"
+          PRINCIPALS_JSON=$(printf '[{"id":"smoke","tenant_id":"tenant_demo","token":"%s","scopes":["monitor"]}]' "$token")
+          export PRINCIPALS_JSON
           export DATABASE_URL="$TEST_DATABASE_URL"
           docker run --rm --network host -e DATABASE_URL cloud-shield:ci migrate
           docker run -d --name "$container" --network host -e DATABASE_URL -e PORT=18080 \
-            -e PRINCIPALS_FILE=/run/cloud-shield/principals.json \
-            -v "$credentials:/run/cloud-shield/principals.json:ro" cloud-shield:ci
+            -e PRINCIPALS_JSON cloud-shield:ci
           curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:18080/readyz
           curl --fail --silent --show-error http://127.0.0.1:18080/healthz
           curl --fail --silent --show-error http://127.0.0.1:18080/version
